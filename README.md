@@ -5,10 +5,10 @@
 **TRACKING / LOST / STOP** 三态状态机描述追踪状态；同时用环形数组统计滑动平均
 FPS、做目标超时告警，并把每帧数据写成 CSV，最终导出带可视化标注的视频。
 
-项目规模约 **1200 行 C/C++ 源码**（4 个模块，含头文件），使用 **CMake** 构建，
+项目规模约 **1620 行 C/C++ 源码**（5 个模块，含头文件），使用 **CMake** 构建，
 依赖 OpenCV 4.x 与 YOLOv8n ONNX 模型，无第三方 C++ 库。
 代码按职责拆分：检测用 C++（OpenCV DNN），控制与监控模块为纯 C（仅依赖 C 标准库），
-便于移植到嵌入式目标。
+便于移植到嵌入式目标；`FrameQueue` 提供线程安全的有界队列，支撑三线程实时流水线。
 
 ---
 
@@ -19,7 +19,8 @@ vision_pid_monitor/
 ├── detector.h / detector.cpp     # 模块一：ONNX 目标检测（C++）
 ├── pid_control.h / pid_control.c # 模块二：位置式 PID + 三态状态机（纯 C）
 ├── monitor.h / monitor.c         # 模块三：FPS / 超时告警 / CSV 日志（纯 C）
-├── main.cpp                      # 模块四：串联与可视化输出
+├── FrameQueue.h / FrameQueue.cpp # 模块四：线程安全有界队列（双溢出策略）
+├── main.cpp                      # 模块五：参数解析 + 三线程流水线 + 渲染
 ├── CMakeLists.txt                # 构建脚本
 ├── scripts/                      # 数据分析脚本（绘图 + 指标对比）
 ├── yolov8n.onnx                  # 模型（由 ultralytics 导出）
@@ -132,6 +133,8 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DOpenCV_DIR="D:/opencv/bu
 
 ## 5. 运行
 
+### 5.1 离线视频模式
+
 程序所有输入输出路径都是**相对当前工作目录**的默认值，源码中没有写死任何绝对路径。
 默认读取 `test.mp4`，因此需要先把你的测试视频放到项目根目录（该文件不入库）：
 
@@ -139,7 +142,7 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DOpenCV_DIR="D:/opencv/bu
 .\bin\vision_pid_monitor.exe
 ```
 
-四个参数均可自定义，顺序为 **视频 → 模型 → 输出视频 → 日志**。视频在别处、
+四个位置参数均可自定义，顺序为 **视频 → 模型 → 输出视频 → 日志**。视频在别处、
 或文件名不同时，直接把路径传进来即可，例如：
 
 ```powershell
@@ -152,13 +155,52 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DOpenCV_DIR="D:/opencv/bu
 .\bin\vision_pid_monitor.exe D:\videos\my_clip.mp4
 ```
 
+离线模式**不创建窗口**，逐帧处理并写出 `demo_output.mp4` 与 `run_log.csv`，
+用于批量评估，结果可复现。
+
 参数缺省时会有明确提示，例如视频缺失会打印
 `[错误] 无法打开测试视频: test.mp4` 并提示传入路径。
 
-运行结束后得到：
+### 5.2 摄像头实时模式
+
+输入源写成**纯数字**即按摄像头编号处理，程序会打开实时显示窗口：
+
+```powershell
+.\bin\vision_pid_monitor.exe 0                      # 0 号摄像头，最简写法
+.\bin\vision_pid_monitor.exe --source 0             # 等价写法
+.\bin\vision_pid_monitor.exe --source 0 --record    # 同时录制 demo_output.mp4
+.\bin\vision_pid_monitor.exe 0 --log camera_log.csv # 自定义日志，避免覆盖离线结果
+.\bin\vision_pid_monitor.exe --help                 # 查看全部参数
+```
+
+| 选项 | 说明 |
+|---|---|
+| `--source` / `-s` | 输入源：视频文件路径，或纯数字摄像头编号 |
+| `--model` / `-m` | ONNX 模型路径，默认 `yolov8n.onnx` |
+| `--out` / `-o` | 输出视频路径，默认 `demo_output.mp4` |
+| `--log` / `-l` | CSV 日志路径，默认 `run_log.csv` |
+| `--record` | 摄像头模式下额外录制视频（默认不录，避免文件无限增长） |
+| `--queue N` | 离线模式的采集队列容量，默认 8 |
+
+- 按 **`q` 或 `ESC`** 安全退出：置位运行标志并 `close()` 队列唤醒所有阻塞线程，随后 `join()`，不会卡死。
+- 摄像头模式**默认不录视频**，但**照常写 CSV 日志**。
+- 左上角 HUD 实时显示 6 项指标：
+
+| HUD 项 | 含义 |
+|---|---|
+| `FPS` | 推理线程的处理吞吐（滑动平均） |
+| `INFER` | 单帧推理耗时（毫秒） |
+| `STATE` | 当前状态 TRACKING / LOST / STOP |
+| `STEER` | PID 输出的模拟转向角 |
+| `ERR` | 目标中心相对中心线的横向误差 |
+| `DROP` | 丢帧计数（仅摄像头模式显示） |
+
+### 5.3 运行产物
 
 - `demo_output.mp4` —— 带目标框、中心线、PID 转向指示、FPS 与状态标签的标注视频
 - `run_log.csv` —— 逐帧数据日志
+
+两者均被 `.gitignore` 忽略，属于可由源码重新生成的产物。
 
 ---
 
@@ -290,6 +332,43 @@ monitor_log_row(&mon, state, error, steer, frame_ms);
 短暂丢帧时保持上一帧滤波值，只有确认进入 `LOST` / `STOP` 后才重置，
 避免每次单帧丢检都让滤波器重新起步而制造跳变。
 
+### 7.5 FrameQueue（C++，三线程流水线）
+
+`FrameQueue` 是基于 `std::mutex` + `std::condition_variable` 的**有界阻塞队列**，
+同时承载"防止延迟堆积"和"保证不丢帧"两种互相矛盾的需求。
+
+```cpp
+FrameQueue q(capacity, OverflowPolicy::DropOldest);
+int  pushed = q.push(std::move(frame)); // 返回本次丢弃帧数，关闭后返回 -1
+bool ok     = q.pop(frame);             // 队列关闭且取空后返回 false
+q.close();                              // 唤醒所有阻塞线程
+```
+
+**双溢出策略**
+
+| 策略 | 容量 | 队列满时 | 适用场景 |
+|---|---|---|---|
+| `Block` | 8 | `not_full_.wait()` 阻塞等待 | 离线视频，**零丢帧**，评估结果可复现 |
+| `DropOldest` | 3 | 丢弃最旧帧并计数 | 摄像头实时，**只保最新画面**，延迟不堆积 |
+
+**三线程分工**
+
+| 线程 | 职责 |
+|---|---|
+| 采集线程 | `cap.read()` → 打时间戳 → 推入 `capture_q` |
+| 推理控制线程 | 从 `capture_q` 取帧 → 检测 → 双门限 `Tracker` → 误差低通 → PID → 环形 FPS 统计 → 渲染 HUD → 推入 `display_q` |
+| 主线程 | 从 `display_q` 取帧 → 摄像头模式 `imshow` + `waitKey(1)`，离线模式 `VideoWriter::write` |
+
+把窗口操作放在主线程是 Windows 上的稳妥做法；`VideoWriter` 也只在主线程写，
+避免多线程竞争同一个 writer。
+
+**防死锁退出机制**
+
+退出时序固定为：`running.store(false)` → `capture_q.close()` → `display_q.close()` →
+`join()`。`close()` 会同时 `notify_all()` 空队列和满队列两个条件变量，
+因此阻塞在 `pop()`（无数据）和阻塞在 `push()`（队列满背压）的线程都能立刻醒来返回，
+再由 `join()` 回收，不存在"生产者等空位、消费者等数据"的互等死锁。
+
 ---
 
 ## 8. 常见问题
@@ -349,6 +428,22 @@ monitor_log_row(&mon, state, error, steer, frame_ms);
 代价是 TRACKING 占比由 70.1% 降至 51.0%——双门限要求 0.45 才进入，
 本视频中杯子的置信度常落在 0.30~0.45，因此被判为 LOST/STOP 的帧增多。
 如需更高的 TRACKING 占比，可下调 `enter_conf`（例如 0.40），或为进入路径也加入多帧确认。
+
+### 9.2 多线程重构零退化验证
+
+引入三线程流水线后，用同一段 478 帧测试视频以**离线模式**重跑，与重构前逐项对比：
+
+| 指标 | 重构前 | 重构后（流水线） |
+|---|---|---|
+| TRACKING / LOST / STOP | 244 / 114 / 120 | 244 / 114 / 120 |
+| 窗口 110–160 内 TRACKING 帧 | 27 | 27 |
+| 误差 \|Δ\| 均值 | 44.05 px | 44.05 px |
+| 转向角 \|Δ\| 均值 | 1.530° | 1.530° |
+| 超时告警次数 | 5 | 5 |
+| `run_log.csv` 字节数 | 17626 B | 17626 B |
+
+CSV 字节数完全一致，说明离线模式在 `Block` 策略下**没有丢帧、没有乱序**，
+原有评估流程未发生任何退化。
 
 ---
 
