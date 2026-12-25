@@ -1,0 +1,74 @@
+# ===== 构建产物目录 =====
+build/
+bin/
+out/
+cmake-build-*/
+
+# ===== 编译中间产物 =====
+*.exe
+*.obj
+*.o
+*.pdb
+*.ilk
+*.exp
+*.idb
+*.tlog
+*.lastbuildstate
+*.res
+*.a
+*.lib
+*.dll
+*.so
+*.dylib
+*.d
+
+# ===== CMake =====
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+*.sln
+*.vcxproj
+*.vcxproj.*
+*.suo
+
+# ===== IDE / 编辑器 =====
+.vscode/
+.vs/
+.idea/
+.cache/
+*.swp
+*.swo
+*~
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# ===== 模型权重 =====
+# .pt 只是导出 onnx 的中间源文件，体积大且可一键重新导出，不入库
+*.pt
+# onnx 是 C++ 程序实际加载的模型，保留入库以便开箱即用；
+# 如需改为不入库，取消下面这行注释，并在 README 中保留导出步骤说明
+# *.onnx
+
+# ===== 运行输出（可由源码重新生成）=====
+demo_output.mp4
+run_log.csv
+
+# ===== 输入视频（体积较大 / 个人素材，不入库）=====
+*.mp4
+!assets/*.mp4
+
+# ===== 系统与临时文件 =====
+Thumbs.db
+desktop.ini
+.DS_Store
+*.tmp
+*.bak
+*.orig
+*.log
