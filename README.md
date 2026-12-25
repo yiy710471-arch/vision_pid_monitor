@@ -47,7 +47,7 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DOpenCV_DIR="<OpenCV_DIR>
 cmake --build build --config Release
 ```
 
-`OpenCV_DIR` 指向包含 `OpenCVConfig.cmake` 的目录，省略时由 CMake 自动搜索。源码不含本机绝对路径。
+`OpenCV_DIR` 指向包含 `OpenCVConfig.cmake` 的目录，省略时由 CMake 自动搜索。
 `pid_control` 与 `monitor` 保持纯 C（仅依赖 C 标准库），便于向单片机移植；
 仓库附带 12 MB 的 `yolov8n.onnx`，克隆后无需自行导出即可直接验证。
 
@@ -78,7 +78,7 @@ ctest --test-dir build -C Release --output-on-failure
 测试视频 478 帧。图为横向误差、转向角、单帧耗时三联图，背景色表示该帧状态，非 TRACKING 帧的误差按 NaN 断开。
 优化后全程状态分布为 TRACKING 244 / LOST 114 / STOP 120 帧。
 
-优化前（单门限 0.45，`Kp=0.02`）：
+优化前（检测门限 0.25，`Kp=0.02`，无低通）：
 
 ![优化前](assets/analysis_before.png)
 
@@ -95,8 +95,8 @@ ctest --test-dir build -C Release --output-on-failure
 | TRACKING 占比 | 70.1% | 51.0% |
 
 `Kp` 从 0.02 提到 0.035（响应放大 1.75 倍），转向跳变仅微涨约 9%（1.404° → 1.530°），
-窗口内误差跳变压低约 26.6%；代价是 `enter_conf=0.45` 滤掉了部分低置信度真目标帧，
-TRACKING 占比从 70.1% 降至 51.0%。
+窗口内误差跳变压低约 26.6%；代价是进入门限由基线的 0.25 提到 0.45，
+部分低置信度真目标帧被滤掉，TRACKING 占比从 70.1% 降至 51.0%。
 
 基线日志见 `assets/run_log_before.csv` 与 `assets/run_log_after.csv`，可用 `scripts/` 下脚本复算图表。
 
