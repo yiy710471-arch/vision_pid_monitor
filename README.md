@@ -1,6 +1,6 @@
 # vision_pid_monitor
 
-基于 OpenCV DNN 与 YOLOv8n（ONNX）的单目标视觉追踪示例：检测画面中的 `bottle` / `cup`，
+基于 OpenCV DNN 与 YOLOv8n的单目标视觉追踪示例：检测画面中的 `bottle` / `cup`，
 用位置式 PID 计算模拟转向角，用 TRACKING / LOST / STOP 三态状态机描述追踪状态，
 并统计滑动平均 FPS、做目标超时告警、逐帧写 CSV，最终导出带标注的视频。
 约 2k 行 C/C++，附 CTest 单元测试，CMake + MSVC 构建，无第三方 C++ 库。
