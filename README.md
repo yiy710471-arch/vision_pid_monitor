@@ -5,6 +5,8 @@
 并统计滑动平均 FPS、做目标超时告警、逐帧写 CSV，最终导出带标注的视频。
 约 2k 行 C/C++，附 CTest 单元测试，CMake + MSVC 构建，无第三方 C++ 库。
 
+<p align="left"><img src="assets/demo.gif" width="280" alt="追踪效果演示" /></p>
+
 ## 目录结构
 
 ```
