@@ -1,10 +1,10 @@
 # =============================================================================
 #  极简视觉追踪与状态监控系统
 #  模块划分：
-#    detector.cpp   —— C++，ONNX + OpenCV DNN 目标检测
-#    pid_control.c  —— 纯 C，位置式 PID + 三态状态机
-#    monitor.c      —— 纯 C，环形数组 FPS 统计 + 超时告警 + CSV 日志
-#    main.cpp       —— C++，串联三个模块并绘制输出视频
+#    src/detector.cpp      —— C++，ONNX + OpenCV DNN 目标检测
+#    src/pid_control.c     —— 纯 C，位置式 PID + 三态状态机
+#    src/monitor.c         —— 纯 C，环形数组 FPS 统计 + 超时告警 + CSV 日志
+#    src/main.cpp          —— C++，串联各模块并绘制输出视频
 # =============================================================================
 
 cmake_minimum_required(VERSION 3.16)
@@ -55,16 +55,16 @@ if(MSVC)
 endif()
 
 add_executable(vision_pid_monitor
-    main.cpp
-    ConfigLoader.cpp
-    detector.cpp
-    FrameQueue.cpp
-    pid_control.c
-    monitor.c
+    src/main.cpp
+    src/config_loader.cpp
+    src/detector.cpp
+    src/frame_queue.cpp
+    src/pid_control.c
+    src/monitor.c
 )
 
 target_include_directories(vision_pid_monitor PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${OpenCV_INCLUDE_DIRS}
 )
 
@@ -112,13 +112,13 @@ enable_testing()
 
 add_executable(vision_pid_tests
     tests/test_main.cpp
-    ConfigLoader.cpp
-    FrameQueue.cpp
-    pid_control.c
+    src/config_loader.cpp
+    src/frame_queue.cpp
+    src/pid_control.c
 )
 
 target_include_directories(vision_pid_tests PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${OpenCV_INCLUDE_DIRS}
 )
 

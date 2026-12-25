@@ -1,4 +1,4 @@
-#include "FrameQueue.h"
+#include "frame_queue.h"
 
 FrameQueue::FrameQueue(std::size_t capacity, OverflowPolicy policy)
     : capacity_(capacity == 0 ? 1 : capacity), policy_(policy), closed_(false), dropped_(0) {}

@@ -10,8 +10,8 @@
 #include <string>
 #include <thread>
 
-#include "ConfigLoader.h"
-#include "FrameQueue.h"
+#include "config_loader.h"
+#include "frame_queue.h"
 #include "lowpass.h"
 #include "pid_control.h"
 

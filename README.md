@@ -8,18 +8,18 @@
 ## 目录结构
 
 ```
-detector.h / detector.cpp        检测：ONNX 推理 + letterbox + 按类 NMS
-pid_control.h / pid_control.c    控制：位置式 PID + 三态状态机 + 双门限迟滞
-monitor.h / monitor.c            监控：环形 FPS 窗口 / 超时告警 / CSV 日志
-FrameQueue.h / FrameQueue.cpp    有界线程安全队列（Block / DropOldest）
-ConfigLoader.h / .cpp            config.ini 解析与校验
-lowpass.h                        一阶低通滤波器
-main.cpp                         参数解析 + 三线程流水线 + 画面叠加
-config.ini                       可调参数
-tests/test_main.cpp              单元测试（接入 CTest）
-scripts/                         绘图与指标对比脚本
-assets/                          分析图与基线日志
-bin/                             编译产物（exe 与 OpenCV DLL 自动拷贝到此）
+src/detector.h / detector.cpp      检测：ONNX 推理 + letterbox + 按类 NMS
+src/pid_control.h / pid_control.c  控制：位置式 PID + 三态状态机 + 双门限迟滞
+src/monitor.h / monitor.c          监控：环形 FPS 窗口 / 超时告警 / CSV 日志
+src/frame_queue.h / .cpp           有界线程安全队列（Block / DropOldest）
+src/config_loader.h / .cpp         config.ini 解析与校验
+src/lowpass.h                      一阶低通滤波器
+src/main.cpp                       参数解析 + 三线程流水线 + 画面叠加
+tests/test_main.cpp                单元测试（接入 CTest）
+config.ini                         可调参数
+scripts/                           绘图与指标对比脚本
+assets/                            分析图与基线日志
+bin/                               编译产物（exe 与 OpenCV DLL 自动拷贝到此）
 ```
 
 ## 实现要点
@@ -41,18 +41,20 @@ bin/                             编译产物（exe 与 OpenCV DLL 自动拷贝�
 模型可用 ultralytics 导出：`yolo export model=yolov8n.pt format=onnx imgsz=640 opset=12`。
 
 ```powershell
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DOpenCV_DIR="<OpenCV>/build"
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DOpenCV_DIR="<OpenCV_DIR>"
 cmake --build build --config Release
 ```
 
 `OpenCV_DIR` 指向包含 `OpenCVConfig.cmake` 的目录，省略时由 CMake 自动搜索。源码不含本机绝对路径。
+`pid_control` 与 `monitor` 保持纯 C（仅依赖 C 标准库），便于向单片机移植；
+仓库附带 12 MB 的 `yolov8n.onnx`，克隆后无需自行导出即可直接验证。
 
 ## 运行
 
 ```powershell
 # 离线：默认读当前目录 test.mp4（需自行放置），不弹窗，输出 demo_output.mp4 与 run_log.csv
 .\bin\vision_pid_monitor.exe
-.\bin\vision_pid_monitor.exe my_clip.mp4
+.\bin\vision_pid_monitor.exe path/to/video.mp4
 
 # 实时：纯数字即摄像头编号，窗口内按 q 或 ESC 退出
 .\bin\vision_pid_monitor.exe --source 0
@@ -90,10 +92,11 @@ ctest --test-dir build -C Release --output-on-failure
 | 全程 max\|steer\| | 11.067° | 9.164° |
 | TRACKING 占比 | 70.1% | 51.0% |
 
-窗口内误差跳变降低约四分之一，转向抖动基本持平，最大转向角下降；代价是 TRACKING 占比从
-70.1% 降到 51.0%，该视频中杯子置信度常落在 0.30–0.45，`enter_conf=0.45` 会让这类帧判为 LOST / STOP。
+`Kp` 从 0.02 提到 0.035（响应放大 1.75 倍），转向跳变仅微涨约 9%（1.404° → 1.530°），
+窗口内误差跳变压低约 26.6%；代价是 `enter_conf=0.45` 滤掉了部分低置信度真目标帧，
+TRACKING 占比从 70.1% 降至 51.0%。
 
-基线日志见 `assets/run_log_before.csv`，可用 `scripts/` 下脚本复算图表。
+基线日志见 `assets/run_log_before.csv` 与 `assets/run_log_after.csv`，可用 `scripts/` 下脚本复算图表。
 
 ## 已知限制
 

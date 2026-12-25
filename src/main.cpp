@@ -17,8 +17,8 @@
 #include <windows.h>
 #endif
 
-#include "ConfigLoader.h"
-#include "FrameQueue.h"
+#include "config_loader.h"
+#include "frame_queue.h"
 #include "detector.h"
 #include "lowpass.h"
 #include "monitor.h"

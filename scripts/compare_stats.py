@@ -4,7 +4,8 @@
 用法:
     python scripts/compare_stats.py [基线CSV] [当前CSV] [窗口起] [窗口止]
 
-默认: 基线 assets/run_log_before.csv，当前 run_log.csv，窗口 110 160
+默认: 基线 assets/run_log_before.csv，当前 assets/run_log_after.csv，窗口 110 160
+两份日志均已入库，因此无需测试视频即可直接复算对比指标。
 
 指标含义:
     |Δ| 均值   —— 相邻帧的绝对差分均值，越小说明抖动越小（帧间跳变）
@@ -27,7 +28,7 @@ def _arg(idx, default):
 
 
 baseline_csv = _arg(1, os.path.join(ROOT, "assets", "run_log_before.csv"))
-current_csv = _arg(2, os.path.join(ROOT, "run_log.csv"))
+current_csv = _arg(2, os.path.join(ROOT, "assets", "run_log_after.csv"))
 W0 = int(_arg(3, 110))
 W1 = int(_arg(4, 160))
 
