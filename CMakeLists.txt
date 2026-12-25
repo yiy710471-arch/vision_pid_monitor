@@ -33,7 +33,7 @@ endif()
 #   1) cmake -S . -B build -DOpenCV_DIR="<OpenCV 安装目录>/build"
 #   2) 先设置环境变量 OpenCV_DIR，再执行 cmake
 # -----------------------------------------------------------------------------
-find_package(OpenCV QUIET COMPONENTS core imgproc imgcodecs videoio dnn)
+find_package(OpenCV QUIET COMPONENTS core imgproc imgcodecs videoio highgui dnn)
 
 if(NOT OpenCV_FOUND)
     message(FATAL_ERROR
@@ -57,6 +57,7 @@ endif()
 add_executable(vision_pid_monitor
     main.cpp
     detector.cpp
+    FrameQueue.cpp
     pid_control.c
     monitor.c
 )
