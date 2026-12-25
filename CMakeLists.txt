@@ -28,13 +28,20 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 # -----------------------------------------------------------------------------
-# OpenCV：默认使用 D:/opencv/build，可通过 -DOpenCV_DIR=... 覆盖
+# OpenCV：不写死任何本机路径，交由 find_package 自动搜索。
+# 若 OpenCV 不在系统默认位置，任选一种方式指定：
+#   1) cmake -S . -B build -DOpenCV_DIR="<OpenCV 安装目录>/build"
+#   2) 先设置环境变量 OpenCV_DIR，再执行 cmake
 # -----------------------------------------------------------------------------
-if(NOT OpenCV_DIR)
-    set(OpenCV_DIR "D:/opencv/build" CACHE PATH "OpenCV 的 build 目录")
-endif()
+find_package(OpenCV QUIET COMPONENTS core imgproc imgcodecs videoio dnn)
 
-find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs videoio dnn)
+if(NOT OpenCV_FOUND)
+    message(FATAL_ERROR
+        "未找到 OpenCV。请用 -DOpenCV_DIR 指定 OpenCV 的 build 目录，例如：\n"
+        "  cmake -S . -B build -G \"Visual Studio 17 2022\" -A x64 -DOpenCV_DIR=\"D:/opencv/build\"\n"
+        "或先设置环境变量 OpenCV_DIR 再重新执行 cmake。\n"
+        "Windows 预编译包解压后，该目录下应能看到 OpenCVConfig.cmake。")
+endif()
 
 message(STATUS "OpenCV 版本    : ${OpenCV_VERSION}")
 message(STATUS "OpenCV 头文件  : ${OpenCV_INCLUDE_DIRS}")

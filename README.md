@@ -5,6 +5,11 @@
 **TRACKING / LOST / STOP** 三态状态机描述追踪状态；同时用环形数组统计滑动平均
 FPS、做目标超时告警，并把每帧数据写成 CSV，最终导出带可视化标注的视频。
 
+项目规模约 **1200 行 C/C++ 源码**（4 个模块，含头文件），使用 **CMake** 构建，
+依赖 OpenCV 4.x 与 YOLOv8n ONNX 模型，无第三方 C++ 库。
+代码按职责拆分：检测用 C++（OpenCV DNN），控制与监控模块为纯 C（仅依赖 C 标准库），
+便于移植到嵌入式目标。
+
 ---
 
 ## 1. 目录结构
@@ -16,8 +21,9 @@ vision_pid_monitor/
 ├── monitor.h / monitor.c         # 模块三：FPS / 超时告警 / CSV 日志（纯 C）
 ├── main.cpp                      # 模块四：串联与可视化输出
 ├── CMakeLists.txt                # 构建脚本
+├── scripts/                      # 数据分析脚本（绘图 + 指标对比）
 ├── yolov8n.onnx                  # 模型（由 ultralytics 导出）
-├── test.mp4                      # 输入测试视频（需自行放置）
+├── test.mp4                      # 输入测试视频（需自行放置，不入库）
 ├── bin/                          # 编译产物（exe 与 OpenCV DLL 会自动拷贝到这里）
 ├── assets/                       # 分析图与对比用历史 CSV
 ├── demo_output.mp4               # 运行后生成的标注视频
@@ -112,27 +118,42 @@ bin/vision_pid_monitor.exe
 bin/opencv_world4100.dll      # CMake 自动拷贝
 ```
 
-如果 OpenCV 不在默认位置，配置时覆盖即可：
+如果 OpenCV 不在系统默认搜索路径下，配置时会报出明确的错误提示，用 `-DOpenCV_DIR` 指定即可
+（指向包含 `OpenCVConfig.cmake` 的那一层，通常是 `<OpenCV 解压目录>/build`）：
 
 ```powershell
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DOpenCV_DIR="E:/opencv/build"
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DOpenCV_DIR="D:/opencv/build"
 ```
+
+也可以先设置环境变量 `OpenCV_DIR`，再执行 `cmake`，效果相同。
+项目本身不写死任何本机绝对路径。
 
 ---
 
 ## 5. 运行
 
-把 `test.mp4` 放到项目根目录，然后在项目根目录执行：
+程序所有输入输出路径都是**相对当前工作目录**的默认值，源码中没有写死任何绝对路径。
+默认读取 `test.mp4`，因此需要先把你的测试视频放到项目根目录（该文件不入库）：
 
 ```powershell
 .\bin\vision_pid_monitor.exe
 ```
 
-也支持自定义路径（顺序：视频、模型、输出视频、日志）：
+四个参数均可自定义，顺序为 **视频 → 模型 → 输出视频 → 日志**。视频在别处、
+或文件名不同时，直接把路径传进来即可，例如：
 
 ```powershell
-.\bin\vision_pid_monitor.exe test.mp4 yolov8n.onnx demo_output.mp4 run_log.csv
+.\bin\vision_pid_monitor.exe D:\videos\my_clip.mp4 yolov8n.onnx demo_output.mp4 run_log.csv
 ```
+
+只传第一个参数就能同时改视频路径并沿用其余默认值：
+
+```powershell
+.\bin\vision_pid_monitor.exe D:\videos\my_clip.mp4
+```
+
+参数缺省时会有明确提示，例如视频缺失会打印
+`[错误] 无法打开测试视频: test.mp4` 并提示传入路径。
 
 运行结束后得到：
 
@@ -328,3 +349,30 @@ monitor_log_row(&mon, state, error, steer, frame_ms);
 代价是 TRACKING 占比由 70.1% 降至 51.0%——双门限要求 0.45 才进入，
 本视频中杯子的置信度常落在 0.30~0.45，因此被判为 LOST/STOP 的帧增多。
 如需更高的 TRACKING 占比，可下调 `enter_conf`（例如 0.40），或为进入路径也加入多帧确认。
+
+---
+
+## 10. 数据分析脚本
+
+`scripts/` 下两个脚本用于复现第 9 节的图与指标，依赖 `pandas` + `matplotlib`：
+
+```powershell
+python -m pip install pandas matplotlib
+```
+
+**绘制三联图**（参数：输入 CSV、输出 PNG；缺省为 `run_log.csv` → `assets/analysis_after.png`）：
+
+```powershell
+python scripts/plot_run_log.py run_log.csv assets/analysis_after.png
+```
+
+**对比两份日志的指标**（参数：基线 CSV、当前 CSV、窗口起、窗口止；
+缺省为 `assets/run_log_before.csv`、`run_log.csv`、`110`、`160`）：
+
+```powershell
+python scripts/compare_stats.py
+```
+
+两个脚本都不含硬编码绝对路径，路径基于脚本自身位置推导，
+默认值即项目根目录下的相对路径。`compare_stats.py` 默认按「仅 TRACKING 帧」口径统计，
+同时打印「含丢帧补 0」口径作为对照，避免丢帧补 0 拉低跳变均值造成指标虚好。
