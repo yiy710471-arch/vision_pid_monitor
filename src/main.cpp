@@ -345,7 +345,7 @@ void process_worker(PipelineCtx* ctx)
         if (has_target) {
             monitor_mark_target(ctx->monitor, now_ms);
         } else if (monitor_check_timeout(ctx->monitor, now_ms)) {
-            printf("[告警] 第 %d 帧起目标丢失超过 %.0f ms\n", ctx->processed,
+            printf("[告警] 帧 %d 目标丢失 > %.0f ms\n", ctx->processed,
                    ctx->target_timeout_ms);
         }
 
@@ -396,7 +396,7 @@ void process_worker(PipelineCtx* ctx)
 
         ctx->processed++;
         if (ctx->processed % 50 == 0) {
-            printf("  已处理 %d 帧，状态=%s，平均 FPS=%.1f，推理 %.1f ms\n", ctx->processed,
+            printf("frame %d  %s  fps=%.1f  infer=%.1fms\n", ctx->processed,
                    hud.state_text, avg_fps, ctx->last_infer_ms);
         }
 
@@ -453,7 +453,7 @@ int main(int argc, char** argv)
             }
         }
 
-        printf("[0/4] 配置来源: %s\n",
+        printf("配置: %s\n",
                have_cfg ? cfg_path.c_str() : "内置默认值（未找到 config.ini）");
     }
 
@@ -461,35 +461,32 @@ int main(int argc, char** argv)
         opt.model = cfg.model;
     }
 
-    printf("[1/4] 加载模型: %s\n", opt.model.c_str());
+    printf("模型: %s\n", opt.model.c_str());
     BottleCupDetector detector;
     if (!detector.load(opt.model)) {
-        fprintf(stderr, "[错误] 无法读取模型文件，请确认路径存在且是合法的 ONNX 模型: %s\n",
-                opt.model.c_str());
+        fprintf(stderr, "[错误] 模型加载失败: %s\n", opt.model.c_str());
         return 1;
     }
 
     cv::VideoCapture cap;
     if (opt.camera) {
         const int index = std::atoi(opt.source.c_str());
-        printf("[2/4] 打开摄像头: 编号 %d\n", index);
+        printf("摄像头: %d\n", index);
         cap.open(index);
         if (cap.isOpened()) {
             /* 只保留最新一帧，降低驱动层缓冲带来的延迟（部分后端不支持，忽略失败） */
             cap.set(cv::CAP_PROP_BUFFERSIZE, 1);
         }
     } else {
-        printf("[2/4] 打开视频: %s\n", opt.source.c_str());
+        printf("视频: %s\n", opt.source.c_str());
         cap.open(opt.source);
     }
 
     if (!cap.isOpened()) {
         if (opt.camera) {
-            fprintf(stderr, "[错误] 无法打开摄像头 %s，请确认设备存在且未被其他程序占用。\n",
-                    opt.source.c_str());
+            fprintf(stderr, "[错误] 摄像头打开失败: %s\n", opt.source.c_str());
         } else {
-            fprintf(stderr, "[错误] 无法打开测试视频: %s\n", opt.source.c_str());
-            fprintf(stderr, "        请把视频放到当前目录，或用 --source 指定路径。\n");
+            fprintf(stderr, "[错误] 视频打开失败: %s\n", opt.source.c_str());
         }
         return 2;
     }
@@ -502,12 +499,10 @@ int main(int argc, char** argv)
     }
 
     if (opt.camera) {
-        printf("[2/4] 摄像头就绪: %dx%d @ %.2f fps（实时模式，按 q / ESC 退出）\n", frame_w, frame_h,
-               src_fps);
+        printf("摄像头就绪: %dx%d @ %.2f fps（q / ESC 退出）\n", frame_w, frame_h, src_fps);
     } else {
         const int total = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_COUNT));
-        printf("[2/4] 视频就绪: %dx%d @ %.2f fps, 共 %d 帧（离线模式）\n", frame_w, frame_h, src_fps,
-               total);
+        printf("视频就绪: %dx%d @ %.2f fps, %d 帧\n", frame_w, frame_h, src_fps, total);
     }
 
     /* 输出视频：离线必录，摄像头仅在 --record 时录 */
@@ -562,8 +557,8 @@ int main(int argc, char** argv)
     ctx.error_filter.alpha = cfg.lpf_alpha;
     ctx.target_timeout_ms = cfg.target_timeout_ms;
 
-    printf("[3/4] 启动流水线: 采集线程 + 推理线程 + 显示线程\n");
-    printf("[4/4] 输出=%s，日志=%s\n", write_video ? opt.output.c_str() : "(不录制)",
+    printf("流水线启动\n");
+    printf("输出: %s | 日志: %s\n", write_video ? opt.output.c_str() : "(不录制)",
            opt.log.c_str());
 
     const Clock::time_point t_all = Clock::now();
@@ -578,7 +573,7 @@ int main(int argc, char** argv)
             cv::imshow(kWindowName, out.image);
             const int key = cv::waitKey(1) & 0xFF;
             if (key == 'q' || key == 27 /* ESC */) {
-                printf("\n[信息] 收到退出按键，正在停止流水线...\n");
+                printf("\n退出\n");
                 break;
             }
         } else if (write_video) {
@@ -609,23 +604,22 @@ int main(int argc, char** argv)
     }
     cap.release();
 
-    printf("\n================ 处理完成 ================\n");
-    printf("输入模式    : %s\n", opt.camera ? "实时摄像头" : "离线视频");
-    printf("总帧数      : %d\n", ctx.processed);
-    printf("平均 FPS    : %.2f\n", monitor_avg_fps(&monitor));
-    printf("总耗时      : %.2f s\n", wall_ms / 1000.0);
-    printf("TRACKING 帧 : %d\n", ctx.tracking_frames);
-    printf("LOST 帧     : %d\n", ctx.lost_frames);
-    printf("STOP 帧     : %d\n", ctx.stop_frames);
-    printf("超时告警    : %d 次\n", monitor.warn_count);
+    printf("\n完成\n");
+    printf("模式      : %s\n", opt.camera ? "实时摄像头" : "离线视频");
+    printf("总帧数    : %d\n", ctx.processed);
+    printf("平均 FPS  : %.2f\n", monitor_avg_fps(&monitor));
+    printf("总耗时    : %.2f s\n", wall_ms / 1000.0);
+    printf("TRACKING  : %d\n", ctx.tracking_frames);
+    printf("LOST      : %d\n", ctx.lost_frames);
+    printf("STOP      : %d\n", ctx.stop_frames);
+    printf("超时告警  : %d\n", monitor.warn_count);
     if (opt.camera) {
-        printf("丢帧计数    : %llu\n", capture_q.dropped());
+        printf("丢帧      : %llu\n", capture_q.dropped());
     }
     if (write_video) {
-        printf("输出视频    : %s\n", opt.output.c_str());
+        printf("输出视频  : %s\n", opt.output.c_str());
     }
-    printf("运行日志    : %s\n", opt.log.c_str());
-    printf("==========================================\n");
+    printf("运行日志  : %s\n", opt.log.c_str());
 
     return 0;
 }

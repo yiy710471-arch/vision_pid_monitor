@@ -70,53 +70,54 @@ bool to_int(const std::string& v, int& out)
 bool ConfigLoader::validate(const AppConfig& c, std::string& error)
 {
     if (!(c.enter_conf > 0.0 && c.enter_conf <= 1.0)) {
-        error = "enter_conf 必须位于 (0, 1] 区间，当前为 " + num_to_text(c.enter_conf);
+        error = "enter_conf 越界: " + num_to_text(c.enter_conf) + "（应在 (0,1]）";
         return false;
     }
     if (!(c.exit_conf > 0.0 && c.exit_conf <= 1.0)) {
-        error = "exit_conf 必须位于 (0, 1] 区间，当前为 " + num_to_text(c.exit_conf);
+        error = "exit_conf 越界: " + num_to_text(c.exit_conf) + "（应在 (0,1]）";
         return false;
     }
     if (c.exit_conf > c.enter_conf) {
-        error = "exit_conf(" + num_to_text(c.exit_conf) + ") 不能大于 enter_conf(" +
-                num_to_text(c.enter_conf) + ")，否则双门限迟滞失效";
+        error = "配置非法: exit_conf(" + num_to_text(c.exit_conf) + ") > enter_conf(" +
+                num_to_text(c.enter_conf) + ")";
         return false;
     }
     if (c.kp < 0.0 || c.ki < 0.0 || c.kd < 0.0) {
-        error = "PID 增益不能为负（kp/ki/kd 均需 >= 0），当前 kp=" + num_to_text(c.kp) +
-                " ki=" + num_to_text(c.ki) + " kd=" + num_to_text(c.kd);
+        error = "PID 增益为负: kp=" + num_to_text(c.kp) + " ki=" + num_to_text(c.ki) +
+                " kd=" + num_to_text(c.kd);
         return false;
     }
     if (!(c.out_min < 0.0) || !(c.out_max > 0.0)) {
-        error = "输出限幅必须满足 out_min < 0 < out_max，当前 out_min=" +
-                num_to_text(c.out_min) + " out_max=" + num_to_text(c.out_max);
+        error = "输出限幅未跨零: out_min=" + num_to_text(c.out_min) +
+                " out_max=" + num_to_text(c.out_max);
         return false;
     }
     if (!(c.out_min < c.out_max)) {
-        error = "out_min 必须小于 out_max";
+        error = "配置非法: out_min >= out_max";
         return false;
     }
     if (!(c.lpf_alpha >= 0.0 && c.lpf_alpha < 1.0)) {
-        error = "lpf_alpha 必须位于 [0, 1) 区间，当前为 " + num_to_text(c.lpf_alpha);
+        error = "lpf_alpha 越界: " + num_to_text(c.lpf_alpha) + "（应在 [0,1)）";
         return false;
     }
     if (c.lost_confirm_frames < 1) {
-        error = "lost_confirm_frames 必须 >= 1，当前为 " +
+        error = "lost_confirm_frames 非法: " +
                 num_to_text(static_cast<double>(c.lost_confirm_frames));
         return false;
     }
     if (c.stop_confirm_frames <= c.lost_confirm_frames) {
-        error = "stop_confirm_frames(" + num_to_text(static_cast<double>(c.stop_confirm_frames)) +
-                ") 必须大于 lost_confirm_frames(" +
+        error = "配置非法: stop_confirm_frames(" +
+                num_to_text(static_cast<double>(c.stop_confirm_frames)) +
+                ") <= lost_confirm_frames(" +
                 num_to_text(static_cast<double>(c.lost_confirm_frames)) + ")";
         return false;
     }
     if (!(c.target_timeout_ms > 0.0)) {
-        error = "target_timeout_ms 必须大于 0，当前为 " + num_to_text(c.target_timeout_ms);
+        error = "target_timeout_ms 非法: " + num_to_text(c.target_timeout_ms);
         return false;
     }
     if (c.model.empty()) {
-        error = "model 路径不能为空";
+        error = "model 为空";
         return false;
     }
     return true;
@@ -197,12 +198,12 @@ bool ConfigLoader::parse(const std::string& text, AppConfig& cfg, std::string& e
         } else if (key == "model") {
             c.model = val;
         } else {
-            error = "第 " + std::to_string(line_no) + " 行存在未知参数: " + key;
+            error = "第 " + std::to_string(line_no) + " 行未知参数: " + key;
             return false;
         }
 
         if (!ok) {
-            error = "第 " + std::to_string(line_no) + " 行参数 " + key + " 的取值非法: " + val;
+            error = "第 " + std::to_string(line_no) + " 行取值非法: " + key + " = " + val;
             return false;
         }
     }
