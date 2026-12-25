@@ -7,7 +7,6 @@
 #include <opencv2/core.hpp>
 #include <opencv2/dnn.hpp>
 
-/* 单个检测目标：框、置信度、类别、中心点 */
 struct Detection {
     cv::Rect box;
     float conf;
@@ -24,7 +23,6 @@ class BottleCupDetector {
 public:
     BottleCupDetector();
 
-    /* 读取 yolov8n.onnx，成功返回 true */
     bool load(const std::string& onnx_path, float conf_threshold = 0.25f, float nms_threshold = 0.45f);
 
     bool ready() const { return ready_; }

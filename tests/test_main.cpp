@@ -34,8 +34,6 @@ bool near(double a, double b, double eps = 1e-6)
     return std::fabs(a - b) <= eps;
 }
 
-/* ---------------- ConfigLoader ---------------- */
-
 void test_config_valid()
 {
     AppConfig c;
@@ -140,8 +138,6 @@ void test_config_rejects_illegal()
     CHECK(!err.empty());
 }
 
-/* ---------------- LowPassFilter ---------------- */
-
 void test_lowpass_antijump()
 {
     LowPassFilter f(0.7);
@@ -170,8 +166,6 @@ void test_lowpass_antijump()
     CHECK(near(h.update(20.0), 20.0));
 }
 
-/* ---------------- PID ---------------- */
-
 void test_pid_clamp()
 {
     PidController pid;
@@ -192,8 +186,6 @@ void test_pid_clamp()
     pid_init(&z, 0.0, 0.0, 0.0, -35.0, 35.0);
     CHECK(near(pid_update(&z, 500.0, 0.033), 0.0));
 }
-
-/* ---------------- 双门限迟滞状态机 ---------------- */
 
 void test_hysteresis_gate()
 {
@@ -253,8 +245,6 @@ void test_tracker_configure()
     tracker_update(&t, 1, 10000.0, 1.0 / 30.0);
     CHECK(near(t.last_steer, 20.0));
 }
-
-/* ---------------- FrameQueue ---------------- */
 
 void test_queue_drop_oldest()
 {

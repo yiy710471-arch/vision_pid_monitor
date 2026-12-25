@@ -2,7 +2,6 @@
 
 #include <math.h>
 
-/* 把数值限制在 [lo, hi] 区间 */
 static double clampd(double v, double lo, double hi)
 {
     if (v < lo) {
@@ -143,7 +142,6 @@ double tracker_update(Tracker* t, int has_target, double error_px, double dt)
     if (has_target) {
         double effective_error;
 
-        /* 回到有目标：清空丢帧计数 */
         t->no_target_frames = 0;
         t->elapsed_stop_frames = 0;
         t->state = TRACK_STATE_TRACKING;
@@ -161,22 +159,18 @@ double tracker_update(Tracker* t, int has_target, double error_px, double dt)
         return steer;
     }
 
-    /* ---- 无目标分支 ---- */
     t->no_target_frames++;
     t->last_error = 0.0; /* 无目标时没有有效偏差，日志与画面统一按 0 记录 */
     pid_reset(&t->pid);  /* 无目标时清积分，防止恢复后突跳 */
 
     if (t->no_target_frames >= t->stop_confirm_frames) {
-        /* 长时间丢失：停车 */
         t->state = TRACK_STATE_STOP;
         t->elapsed_stop_frames++;
         steer = 0.0;
     } else if (t->no_target_frames >= t->lost_confirm_frames) {
-        /* 已确认丢失：停止转向，等待重新捕获 */
         t->state = TRACK_STATE_LOST;
         steer = 0.0;
     } else {
-        /* 短暂丢帧（<5帧）：保持 TRACKING，转向角减半缓降 */
         t->state = TRACK_STATE_TRACKING;
         steer = t->last_steer * 0.5;
     }

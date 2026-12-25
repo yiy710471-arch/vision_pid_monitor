@@ -10,9 +10,9 @@
  * 首帧（或 reset() 之后）直接用输入值初始化，避免从 0 起步制造虚假大跳变。
  */
 struct LowPassFilter {
-    double alpha; /* 平滑系数，取值 [0, 1) */
-    double value; /* 当前滤波输出 */
-    bool primed;  /* 是否已用首帧完成初始化 */
+    double alpha;
+    double value;
+    bool primed;
 
     explicit LowPassFilter(double a = 0.7) : alpha(a), value(0.0), primed(false) {}
 

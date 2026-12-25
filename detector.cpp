@@ -7,9 +7,9 @@
 
 namespace {
 
-const int kInputSize = 640;      // YOLOv8n 输入边长
-const int kCocoBottle = 39;      // COCO 类别：瓶子
-const int kCocoCup = 41;         // COCO 类别：杯子
+const int kInputSize = 640;
+const int kCocoBottle = 39;
+const int kCocoCup = 41;
 const cv::Scalar kPadColor(114, 114, 114);
 
 /*
@@ -145,7 +145,6 @@ std::vector<Detection> BottleCupDetector::detect(const cv::Mat& frame)
         if (best_cls < 0 || best_score < conf_) {
             continue;
         }
-        /* 只保留 bottle / cup */
         if (best_cls != kCocoBottle && best_cls != kCocoCup) {
             continue;
         }
@@ -223,7 +222,6 @@ bool pick_primary(const std::vector<Detection>& dets, Detection& out, float min_
     int best_area = 0;
 
     for (size_t i = 0; i < dets.size(); ++i) {
-        /* 置信度门限：低置信度的框直接判为无效 */
         if (dets[i].conf < min_conf) {
             continue;
         }

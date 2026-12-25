@@ -38,8 +38,6 @@ const cv::Scalar kColorPanel(40, 40, 40);
 
 const char* kWindowName = "vision_pid_monitor (q / ESC to quit)";
 
-/* ===================== 命令行参数 ===================== */
-
 struct Options {
     std::string source = "test.mp4";
     std::string model = "yolov8n.onnx";
@@ -146,8 +144,6 @@ bool parse_args(int argc, char** argv, Options& opt)
     return true;
 }
 
-/* ===================== 绘制 ===================== */
-
 cv::Scalar state_color(TrackState s)
 {
     switch (s) {
@@ -190,7 +186,6 @@ void draw_panel_bg(cv::Mat& img, const cv::Rect& rect, double alpha)
     cv::addWeighted(shade, alpha, roi, 1.0 - alpha, 0.0, roi);
 }
 
-/* HUD 数据 */
 struct HudInfo {
     double avg_fps = 0.0;
     double infer_ms = 0.0;
@@ -211,10 +206,8 @@ void render(cv::Mat& frame, const std::vector<Detection>& dets, bool has_target,
 {
     const double center_x = frame.cols * 0.5;
 
-    /* 画面中心线 */
     draw_dashed_vline(frame, static_cast<int>(center_x), 12, kColorCenterLine);
 
-    /* 所有检测框 */
     for (std::size_t i = 0; i < dets.size(); ++i) {
         const Detection& d = dets[i];
         const bool is_primary = has_target && (d.box == primary.box);
@@ -233,7 +226,6 @@ void render(cv::Mat& frame, const std::vector<Detection>& dets, bool has_target,
                     cv::Scalar(0, 0, 0), 2, cv::LINE_AA);
     }
 
-    /* 主目标中心点 + 到中心线的连线 */
     if (has_target) {
         const cv::Point c(static_cast<int>(primary.center.x), static_cast<int>(primary.center.y));
         cv::circle(frame, c, 6, hud.state_color, -1, cv::LINE_AA);
@@ -241,10 +233,8 @@ void render(cv::Mat& frame, const std::vector<Detection>& dets, bool has_target,
                  cv::LINE_AA);
     }
 
-    /* PID 转向提示 */
     draw_steer_indicator(frame, hud.steer_deg, hud.state_color);
 
-    /* 左上角 HUD */
     std::vector<std::string> lines;
     char buf[128];
     snprintf(buf, sizeof(buf), "FPS: %.1f", hud.avg_fps);
@@ -271,7 +261,6 @@ void render(cv::Mat& frame, const std::vector<Detection>& dets, bool has_target,
                     cv::FONT_HERSHEY_SIMPLEX, 0.6, kColorText, 2, cv::LINE_AA);
     }
 
-    /* 右上角状态标签 */
     int sb = 0;
     const cv::Size ss = cv::getTextSize(hud.state_text, cv::FONT_HERSHEY_SIMPLEX, 0.9, 3, &sb);
     const cv::Point sp(frame.cols - ss.width - 30, 58);
@@ -281,8 +270,6 @@ void render(cv::Mat& frame, const std::vector<Detection>& dets, bool has_target,
     cv::putText(frame, hud.state_text, sp, cv::FONT_HERSHEY_SIMPLEX, 0.9, cv::Scalar(0, 0, 0), 3,
                 cv::LINE_AA);
 }
-
-/* ===================== 流水线上下文 ===================== */
 
 struct PipelineCtx {
     cv::VideoCapture* cap = nullptr;
@@ -312,7 +299,6 @@ struct PipelineCtx {
     double target_timeout_ms = 800.0;
 };
 
-/* ---------------- 采集线程 ---------------- */
 void capture_worker(PipelineCtx* ctx)
 {
     const Clock::time_point t_start = Clock::now();
@@ -335,7 +321,6 @@ void capture_worker(PipelineCtx* ctx)
     ctx->capture_q->close();
 }
 
-/* ---------------- 推理与控制线程 ---------------- */
 void process_worker(PipelineCtx* ctx)
 {
     const Clock::time_point t_start = Clock::now();
@@ -428,8 +413,6 @@ void process_worker(PipelineCtx* ctx)
 
 }  // namespace
 
-/* ===================== main ===================== */
-
 int main(int argc, char** argv)
 {
 #ifdef _WIN32
@@ -441,7 +424,7 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    /* ---- 配置优先级：命令行 > config.ini > 内置默认值 ---- */
+    /* 配置优先级：命令行 > config.ini > 内置默认值 */
     AppConfig cfg;
     {
         std::string cfg_path = opt.config_path;
@@ -474,7 +457,6 @@ int main(int argc, char** argv)
                have_cfg ? cfg_path.c_str() : "内置默认值（未找到 config.ini）");
     }
 
-    /* 命令行显式给出的模型路径优先于配置文件 */
     if (!opt.model_from_cli) {
         opt.model = cfg.model;
     }
@@ -487,7 +469,6 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    /* ---- 打开输入源 ---- */
     cv::VideoCapture cap;
     if (opt.camera) {
         const int index = std::atoi(opt.source.c_str());
@@ -529,7 +510,7 @@ int main(int argc, char** argv)
                total);
     }
 
-    /* ---- 输出视频：离线必录，摄像头仅在 --record 时录 ---- */
+    /* 输出视频：离线必录，摄像头仅在 --record 时录 */
     const bool write_video = (!opt.camera) || opt.record;
     cv::VideoWriter writer;
     if (write_video) {
@@ -541,7 +522,6 @@ int main(int argc, char** argv)
         }
     }
 
-    /* ---- 状态机与监控 ---- */
     Tracker tracker;
     tracker_init(&tracker, frame_w, frame_h);
     tracker_configure(&tracker, cfg.kp, cfg.ki, cfg.kd, cfg.out_min, cfg.out_max,
@@ -554,7 +534,7 @@ int main(int argc, char** argv)
         return 4;
     }
 
-    /* ---- 队列：实时丢旧帧，离线阻塞不丢帧 ---- */
+    /* 队列：实时丢旧帧，离线阻塞不丢帧 */
     const OverflowPolicy cap_policy =
         opt.camera ? OverflowPolicy::DropOldest : OverflowPolicy::Block;
     /* 实时模式容量取 3，保证推理线程尽量只处理最新画面 */
@@ -591,7 +571,7 @@ int main(int argc, char** argv)
     std::thread t_capture(capture_worker, &ctx);
     std::thread t_process(process_worker, &ctx);
 
-    /* ---- 主线程：显示与按键（Windows 下窗口操作放主线程最稳） ---- */
+    /* 主线程：显示与按键（Windows 下窗口操作放主线程最稳） */
     Frame out;
     while (display_q.pop(out)) {
         if (opt.camera) {
@@ -606,7 +586,7 @@ int main(int argc, char** argv)
         }
     }
 
-    /* ---- 安全退出：置位标志 + 关闭队列唤醒所有阻塞线程，再 join ---- */
+    /* 安全退出：置位标志 + 关闭队列唤醒所有阻塞线程，再 join */
     running.store(false);
     capture_q.close();
     display_q.close();

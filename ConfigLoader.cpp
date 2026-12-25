@@ -47,7 +47,6 @@ bool to_double(const std::string& v, double& out)
     return true;
 }
 
-/* 严格解析整数 */
 bool to_int(const std::string& v, int& out)
 {
     if (v.empty()) {
@@ -147,7 +146,6 @@ bool ConfigLoader::parse(const std::string& text, AppConfig& cfg, std::string& e
     while (std::getline(in, raw)) {
         ++line_no;
 
-        /* 去掉行内注释 */
         const std::size_t hash = raw.find('#');
         std::string line = (hash == std::string::npos) ? raw : raw.substr(0, hash);
         line = trim(line);

@@ -12,36 +12,33 @@
 extern "C" {
 #endif
 
-/* 追踪状态机 */
 typedef enum {
     TRACK_STATE_TRACKING = 0, /* 已锁定目标，正常闭环 */
     TRACK_STATE_LOST = 1,     /* 目标丢失，等待重捕 */
     TRACK_STATE_STOP = 2      /* 长时间无目标，停车 */
 } TrackState;
 
-/* 位置式 PID 控制器 */
 typedef struct {
-    double kp;          /* 比例系数 */
-    double ki;          /* 积分系数 */
-    double kd;          /* 微分系数 */
-    double integral;    /* 积分累积量 */
-    double prev_error;  /* 上一帧误差，用于微分项 */
-    double out_min;     /* 输出下限（负角度） */
-    double out_max;     /* 输出上限（正角度） */
-    int primed;         /* 是否已有一帧历史，避免首帧微分冲击 */
+    double kp;
+    double ki;
+    double kd;
+    double integral;
+    double prev_error;
+    double out_min;
+    double out_max;
+    int primed; /* 是否已有一帧历史，避免首帧微分冲击 */
 } PidController;
 
-/* 追踪器：PID + 状态机 + 丢帧计数 */
 typedef struct {
     PidController pid;
 
-    int frame_width;          /* 画面宽，用于换算偏差 */
-    int frame_height;         /* 画面高 */
+    int frame_width;
+    int frame_height;
 
-    double deadband_px;       /* 中心死区（像素），死区内不修正 */
-    int lost_confirm_frames;  /* 连续丢失多少帧后进入 LOST */
-    int stop_confirm_frames;  /* 连续丢失多少帧后进入 STOP */
-    int no_target_frames;     /* 当前连续无目标帧数 */
+    double deadband_px;      /* 中心死区（像素），死区内不修正 */
+    int lost_confirm_frames; /* 连续丢失多少帧后进入 LOST */
+    int stop_confirm_frames; /* 连续丢失多少帧后进入 STOP */
+    int no_target_frames;
 
     /*
      * 置信度双门限迟滞：
@@ -53,18 +50,16 @@ typedef struct {
     double exit_conf;
 
     TrackState state;
-    double last_error;        /* 最近一次有效偏差（像素） */
-    double last_steer;        /* 最近一次转向角（度） */
-    int elapsed_stop_frames;  /* 处于 STOP 的累计帧数 */
+    double last_error;       /* 最近一次有效偏差（像素） */
+    double last_steer;       /* 最近一次转向角（度） */
+    int elapsed_stop_frames;
 } Tracker;
 
-/* --- PID 基础操作 --- */
 void pid_init(PidController* pid, double kp, double ki, double kd,
               double out_min, double out_max);
 void pid_reset(PidController* pid);
 double pid_update(PidController* pid, double error, double dt);
 
-/* --- 追踪器 / 状态机 --- */
 void tracker_init(Tracker* t, int frame_width, int frame_height);
 void tracker_reset(Tracker* t);
 
@@ -87,7 +82,6 @@ void tracker_configure(Tracker* t, double kp, double ki, double kd,
  */
 double tracker_update(Tracker* t, int has_target, double error_px, double dt);
 
-/* 状态枚举转文字，用于绘制与日志 */
 const char* tracker_state_name(TrackState s);
 
 /*

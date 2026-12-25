@@ -27,7 +27,6 @@ struct AppConfig {
     int stop_confirm_frames = 30;   /* 连续丢失多少帧进入 STOP */
     double target_timeout_ms = 800.0; /* 目标超时告警阈值 */
 
-    /* 默认模型路径 */
     std::string model = "yolov8n.onnx";
 };
 

@@ -8,13 +8,11 @@
 
 #include <opencv2/core.hpp>
 
-/* 一帧数据：图像 + 采集时间戳（毫秒） */
 struct Frame {
     cv::Mat image;
     double timestamp_ms = 0.0;
 };
 
-/* 队列满时的处理策略 */
 enum class OverflowPolicy {
     Block,     /* 阻塞等待空位，不丢帧 —— 离线视频用，保证逐帧不丢 */
     DropOldest /* 丢弃最旧的一帧 —— 实时摄像头用，保证只有最新画面 */
@@ -55,7 +53,6 @@ public:
 
     bool closed() const;
 
-    /* 累计丢弃帧数（原子读） */
     unsigned long long dropped() const;
 
     std::size_t size() const;
