@@ -5,10 +5,11 @@
 **TRACKING / LOST / STOP** 三态状态机描述追踪状态；同时用环形数组统计滑动平均
 FPS、做目标超时告警，并把每帧数据写成 CSV，最终导出带可视化标注的视频。
 
-项目规模约 **1620 行 C/C++ 源码**（5 个模块，含头文件），使用 **CMake** 构建，
-依赖 OpenCV 4.x 与 YOLOv8n ONNX 模型，无第三方 C++ 库。
+项目规模约 **2020 行核心 C/C++ 源码** + **365 行单元测试**，合计约 **2380 行**，
+使用 **CMake** 构建，依赖 OpenCV 4.x 与 YOLOv8n ONNX 模型，无第三方 C++ 库。
 代码按职责拆分：检测用 C++（OpenCV DNN），控制与监控模块为纯 C（仅依赖 C 标准库），
-便于移植到嵌入式目标；`FrameQueue` 提供线程安全的有界队列，支撑三线程实时流水线。
+便于移植到嵌入式目标；`FrameQueue` 提供线程安全的有界队列，支撑三线程实时流水线；
+`ConfigLoader` 手写 ini 解析，把可调参数从源码中抽离到 `config.ini`。
 
 ---
 
@@ -21,6 +22,10 @@ vision_pid_monitor/
 ├── monitor.h / monitor.c         # 模块三：FPS / 超时告警 / CSV 日志（纯 C）
 ├── FrameQueue.h / FrameQueue.cpp # 模块四：线程安全有界队列（双溢出策略）
 ├── main.cpp                      # 模块五：参数解析 + 三线程流水线 + 渲染
+├── ConfigLoader.h / .cpp         # 模块六：外部配置解析与校验
+├── lowpass.h                     # 一阶低通滤波器（头文件实现）
+├── config.ini                    # 可调参数（门限 / PID / 低通 / 时序 / 模型路径）
+├── tests/test_main.cpp           # 单元测试（10 用例 / 75 断言，接入 CTest）
 ├── CMakeLists.txt                # 构建脚本
 ├── scripts/                      # 数据分析脚本（绘图 + 指标对比）
 ├── yolov8n.onnx                  # 模型（由 ultralytics 导出）
@@ -181,6 +186,7 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DOpenCV_DIR="D:/opencv/bu
 | `--log` / `-l` | CSV 日志路径，默认 `run_log.csv` |
 | `--record` | 摄像头模式下额外录制视频（默认不录，避免文件无限增长） |
 | `--queue N` | 离线模式的采集队列容量，默认 8 |
+| `--config C` / `-c` | 指定配置文件，默认自动加载当前目录的 `config.ini` |
 
 - 按 **`q` 或 `ESC`** 安全退出：置位运行标志并 `close()` 队列唤醒所有阻塞线程，随后 `join()`，不会卡死。
 - 摄像头模式**默认不录视频**，但**照常写 CSV 日志**。
@@ -201,6 +207,50 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DOpenCV_DIR="D:/opencv/bu
 - `run_log.csv` —— 逐帧数据日志
 
 两者均被 `.gitignore` 忽略，属于可由源码重新生成的产物。
+
+### 5.4 外部配置文件
+
+根目录的 `config.ini` 集中存放全部可调参数（双门限、PID 增益与限幅、低通系数、状态机时序、默认模型路径）。
+程序启动时**自动读取当前目录的 `config.ini`**，也可用 `--config` 指定别的文件：
+
+```powershell
+.\bin\vision_pid_monitor.exe                    # 自动加载 ./config.ini
+.\bin\vision_pid_monitor.exe --config my.ini    # 指定配置文件
+.\bin\vision_pid_monitor.exe --config my.ini 0  # 配置文件 + 摄像头模式
+```
+
+**参数优先级：命令行 > `config.ini` > 内置默认值**
+
+| 来源 | 说明 |
+|---|---|
+| 命令行 | 优先级最高，例如 `--model` 会覆盖配置里的 `model` |
+| `config.ini` | 命令行未指定的参数从此读取 |
+| 内置默认值 | 配置文件不存在、或文件里缺少某个键时使用 |
+
+**文件格式**：每行 `key = value`，`#` 之后为注释，空行忽略；未出现的键保留内置默认值。
+
+| 键 | 默认值 | 含义 |
+|---|---|---|
+| `enter_conf` | 0.45 | 进入 TRACKING 的高门限 |
+| `exit_conf` | 0.30 | 保持 TRACKING 的低门限，必须 ≤ `enter_conf` |
+| `kp` / `ki` / `kd` | 0.035 / 0.004 / 0.008 | PID 增益，均不可为负 |
+| `out_min` / `out_max` | -35.0 / 35.0 | 转向角限幅，必须跨零 |
+| `lpf_alpha` | 0.7 | 误差低通系数，取值 `[0, 1)` |
+| `lost_confirm_frames` | 5 | 连续丢帧多少帧进入 LOST |
+| `stop_confirm_frames` | 30 | 连续丢帧多少帧进入 STOP |
+| `target_timeout_ms` | 800 | 目标超时告警阈值（毫秒） |
+| `model` | `yolov8n.onnx` | 默认模型路径 |
+
+**非法配置直接拦截**：`--config` 指定的文件缺失或解析失败时，程序**报错并退出（退出码 5）**，
+不会带着错误参数继续跑。校验覆盖 `exit_conf > enter_conf`（迟滞失效）、负增益、限幅不跨零、
+`lpf_alpha` 越界、`stop_confirm_frames <= lost_confirm_frames`、未知键名、缺少 `=`、非数值等，
+错误信息带行号，例如：
+
+```
+[错误] 配置文件 bad.ini 加载失败：exit_conf(0.5) 不能大于 enter_conf(0.3)，否则双门限迟滞失效
+```
+
+> 已兼容 Windows 记事本保存的 UTF-8 BOM，不会因首行带不可见字符而被误报为"未知参数"。
 
 ---
 
@@ -471,3 +521,32 @@ python scripts/compare_stats.py
 两个脚本都不含硬编码绝对路径，路径基于脚本自身位置推导，
 默认值即项目根目录下的相对路径。`compare_stats.py` 默认按「仅 TRACKING 帧」口径统计，
 同时打印「含丢帧补 0」口径作为对照，避免丢帧补 0 拉低跳变均值造成指标虚好。
+
+---
+
+## 11. 自动化单元测试
+
+测试用标准 C++ 手写（不依赖 gtest 等第三方框架），通过 CTest 接入，一键运行：
+
+```powershell
+ctest --test-dir build -C Release --output-on-failure
+```
+
+也可以直接运行测试程序，查看逐用例输出：
+
+```powershell
+.\bin\vision_pid_tests.exe
+```
+
+当前共 **10 个用例 / 75 条断言**，覆盖 4 类核心逻辑：
+
+| 类别 | 覆盖内容 |
+|---|---|
+| 双门限迟滞状态机 | 进入/退出 TRACKING 的门限切换、单帧丢检不掉出 TRACKING、连续丢帧依次进入 LOST / STOP、重新检出回到 TRACKING、`tracker_configure` 参数注入与限幅生效 |
+| PID 与低通滤波 | 输出限幅在 ±35° 饱和、零增益时输出恒为 0、低通首帧直通（不从 0 起步）、阶跃输入不在一帧内跳到目标值、`reset()` 后重新初始化 |
+| FrameQueue | `DropOldest` 丢弃最旧帧且计数正确、`Block` 策略零丢帧并具备满队列背压、`close()` 立即唤醒阻塞中的消费者、关闭后 `push` 返回失败 |
+| ConfigLoader | 正常解析与行内注释、缺省键保留默认值、UTF-8 BOM 兼容、8 类非法值拦截（门限倒置 / 负增益 / `lpf_alpha` 越界 / 限幅不跨零 / 帧数关系 / 未知键 / 缺 `=` / 非数值）、文件缺失报错 |
+
+测试目标只链接被测模块（`ConfigLoader`、`FrameQueue`、`pid_control`），不依赖 detector 与 DNN，
+整套测试在 1 秒内跑完。CTest 设了 `TIMEOUT 60`：若队列关闭逻辑出现死锁，
+会以超时失败的形式暴露，而不是让 CI 永久挂起。

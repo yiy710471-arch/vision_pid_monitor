@@ -56,6 +56,7 @@ endif()
 
 add_executable(vision_pid_monitor
     main.cpp
+    ConfigLoader.cpp
     detector.cpp
     FrameQueue.cpp
     pid_control.c
@@ -101,3 +102,38 @@ if(WIN32 AND OpenCV_LIB_PATH)
         message(WARNING "未在 ${OpenCV_LIB_PATH}/../bin 找到 OpenCV DLL，运行时请手动加入 PATH")
     endif()
 endif()
+
+# -----------------------------------------------------------------------------
+# 单元测试：ctest --output-on-failure 一键运行
+#   - 只链接被测模块，不需要 detector / dnn，测试启动更快
+#   - 超时保护设为 60s，若有死锁会以失败而非永久挂起的形式暴露
+# -----------------------------------------------------------------------------
+enable_testing()
+
+add_executable(vision_pid_tests
+    tests/test_main.cpp
+    ConfigLoader.cpp
+    FrameQueue.cpp
+    pid_control.c
+)
+
+target_include_directories(vision_pid_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${OpenCV_INCLUDE_DIRS}
+)
+
+target_link_libraries(vision_pid_tests PRIVATE ${OpenCV_LIBS})
+
+if(MSVC)
+    target_compile_definitions(vision_pid_tests PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
+# 与主程序放在同一输出目录，直接复用旁边已拷贝的 OpenCV DLL
+set_target_properties(vision_pid_tests PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY         "${CMAKE_CURRENT_SOURCE_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG   "${CMAKE_CURRENT_SOURCE_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_SOURCE_DIR}/bin"
+)
+
+add_test(NAME core_tests COMMAND vision_pid_tests)
+set_tests_properties(core_tests PROPERTIES TIMEOUT 60)

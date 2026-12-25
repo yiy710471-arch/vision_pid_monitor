@@ -185,6 +185,22 @@ double tracker_update(Tracker* t, int has_target, double error_px, double dt)
     return steer;
 }
 
+void tracker_configure(Tracker* t, double kp, double ki, double kd,
+                       double out_min, double out_max,
+                       double enter_conf, double exit_conf,
+                       int lost_confirm_frames, int stop_confirm_frames)
+{
+    if (t == 0) {
+        return;
+    }
+    /* pid_init 会同时清零积分与微分历史，避免切换参数时带着旧状态 */
+    pid_init(&t->pid, kp, ki, kd, out_min, out_max);
+    t->enter_conf = enter_conf;
+    t->exit_conf = exit_conf;
+    t->lost_confirm_frames = lost_confirm_frames;
+    t->stop_confirm_frames = stop_confirm_frames;
+}
+
 const char* tracker_state_name(TrackState s)
 {
     switch (s) {

@@ -17,8 +17,10 @@
 #include <windows.h>
 #endif
 
+#include "ConfigLoader.h"
 #include "FrameQueue.h"
 #include "detector.h"
+#include "lowpass.h"
 #include "monitor.h"
 #include "pid_control.h"
 
@@ -35,8 +37,6 @@ const cv::Scalar kColorText(255, 255, 255);
 const cv::Scalar kColorPanel(40, 40, 40);
 
 const char* kWindowName = "vision_pid_monitor (q / ESC to quit)";
-const double kTargetTimeoutMs = 800.0; /* 超过 800ms 无目标即告警 */
-const double kErrorLpfAlpha = 0.7;     /* 误差一阶低通系数 */
 
 /* ===================== 命令行参数 ===================== */
 
@@ -48,6 +48,8 @@ struct Options {
     bool camera = false;   /* 输入源是摄像头编号 */
     bool record = false;   /* 摄像头模式下额外录制视频 */
     int capture_queue = 8; /* 采集队列容量（离线模式用） */
+    std::string config_path;     /* --config 指定的 ini，空表示未指定 */
+    bool model_from_cli = false; /* 模型路径是否由命令行显式给出 */
 };
 
 void print_usage()
@@ -56,7 +58,7 @@ void print_usage()
         "用法:\n"
         "  vision_pid_monitor [视频文件|摄像头编号] [模型] [输出视频] [日志]\n"
         "  vision_pid_monitor --source <视频文件|摄像头编号> [--model M] [--out O] [--log L]\n"
-        "                     [--record] [--queue N]\n"
+        "                     [--record] [--queue N] [--config C]\n"
         "\n"
         "示例:\n"
         "  vision_pid_monitor                       # 离线模式，读取默认 test.mp4\n"
@@ -109,6 +111,8 @@ bool parse_args(int argc, char** argv, Options& opt)
             log_set = true;
         } else if (a == "--record") {
             opt.record = true;
+        } else if ((a == "-c" || a == "--config") && i + 1 < argc) {
+            opt.config_path = argv[++i];
         } else if (a == "--queue" && i + 1 < argc) {
             opt.capture_queue = std::atoi(argv[++i]);
         } else if (!a.empty() && a[0] == '-') {
@@ -134,6 +138,7 @@ bool parse_args(int argc, char** argv, Options& opt)
         opt.log = positional[3];
     }
 
+    opt.model_from_cli = model_set;
     opt.camera = is_uint(opt.source);
     if (opt.capture_queue < 1) {
         opt.capture_queue = 1;
@@ -300,9 +305,11 @@ struct PipelineCtx {
     int stop_frames = 0;
     double last_infer_ms = 0.0;
 
-    /* 误差一阶低通状态 */
-    double filtered_error = 0.0;
-    bool error_filter_primed = false;
+    /* 误差一阶低通状态（alpha 由配置注入） */
+    LowPassFilter error_filter;
+
+    /* 目标超时告警阈值（毫秒），由配置注入 */
+    double target_timeout_ms = 800.0;
 };
 
 /* ---------------- 采集线程 ---------------- */
@@ -353,7 +360,8 @@ void process_worker(PipelineCtx* ctx)
         if (has_target) {
             monitor_mark_target(ctx->monitor, now_ms);
         } else if (monitor_check_timeout(ctx->monitor, now_ms)) {
-            printf("[告警] 第 %d 帧起目标丢失超过 %.0f ms\n", ctx->processed, kTargetTimeoutMs);
+            printf("[告警] 第 %d 帧起目标丢失超过 %.0f ms\n", ctx->processed,
+                   ctx->target_timeout_ms);
         }
 
         /* 3) 误差低通 + PID + 状态机 */
@@ -361,20 +369,14 @@ void process_worker(PipelineCtx* ctx)
         const double raw_error = has_target ? (primary.center.x - center_x) : 0.0;
 
         if (has_target) {
-            if (!ctx->error_filter_primed) {
-                ctx->filtered_error = raw_error;
-                ctx->error_filter_primed = true;
-            } else {
-                ctx->filtered_error = kErrorLpfAlpha * ctx->filtered_error +
-                                      (1.0 - kErrorLpfAlpha) * raw_error;
-            }
+            ctx->error_filter.update(raw_error);
         } else if (ctx->tracker->state == TRACK_STATE_LOST ||
                    ctx->tracker->state == TRACK_STATE_STOP) {
-            ctx->filtered_error = 0.0;
-            ctx->error_filter_primed = false;
+            /* 确认丢失后才重置，避免单帧丢检让滤波器重新起步 */
+            ctx->error_filter.reset();
         }
 
-        const double error_px = ctx->filtered_error;
+        const double error_px = ctx->error_filter.value;
         const double steer_deg =
             tracker_update(ctx->tracker, has_target ? 1 : 0, error_px, ctx->dt);
 
@@ -437,6 +439,44 @@ int main(int argc, char** argv)
     Options opt;
     if (!parse_args(argc, argv, opt)) {
         return 1;
+    }
+
+    /* ---- 配置优先级：命令行 > config.ini > 内置默认值 ---- */
+    AppConfig cfg;
+    {
+        std::string cfg_path = opt.config_path;
+        std::string cfg_err;
+        bool have_cfg = false;
+
+        if (!cfg_path.empty()) {
+            /* 显式指定了 --config：文件缺失或非法都必须报错退出，不能静默降级 */
+            have_cfg = true;
+            if (!ConfigLoader::load(cfg_path, cfg, cfg_err)) {
+                fprintf(stderr, "[错误] 配置文件 %s 加载失败：%s\n", cfg_path.c_str(),
+                        cfg_err.c_str());
+                return 5;
+            }
+        } else {
+            /* 未指定时，若当前目录存在 config.ini 则自动加载 */
+            FILE* probe = fopen("config.ini", "rb");
+            if (probe != NULL) {
+                fclose(probe);
+                cfg_path = "config.ini";
+                have_cfg = true;
+                if (!ConfigLoader::load(cfg_path, cfg, cfg_err)) {
+                    fprintf(stderr, "[错误] config.ini 解析失败：%s\n", cfg_err.c_str());
+                    return 5;
+                }
+            }
+        }
+
+        printf("[0/4] 配置来源: %s\n",
+               have_cfg ? cfg_path.c_str() : "内置默认值（未找到 config.ini）");
+    }
+
+    /* 命令行显式给出的模型路径优先于配置文件 */
+    if (!opt.model_from_cli) {
+        opt.model = cfg.model;
     }
 
     printf("[1/4] 加载模型: %s\n", opt.model.c_str());
@@ -504,9 +544,12 @@ int main(int argc, char** argv)
     /* ---- 状态机与监控 ---- */
     Tracker tracker;
     tracker_init(&tracker, frame_w, frame_h);
+    tracker_configure(&tracker, cfg.kp, cfg.ki, cfg.kd, cfg.out_min, cfg.out_max,
+                      cfg.enter_conf, cfg.exit_conf, cfg.lost_confirm_frames,
+                      cfg.stop_confirm_frames);
 
     Monitor monitor;
-    if (!monitor_init(&monitor, opt.log.c_str(), kTargetTimeoutMs)) {
+    if (!monitor_init(&monitor, opt.log.c_str(), cfg.target_timeout_ms)) {
         fprintf(stderr, "[错误] 无法创建日志文件: %s\n", opt.log.c_str());
         return 4;
     }
@@ -536,6 +579,8 @@ int main(int argc, char** argv)
     ctx.frame_h = frame_h;
     ctx.dt = 1.0 / src_fps;
     ctx.camera_mode = opt.camera;
+    ctx.error_filter.alpha = cfg.lpf_alpha;
+    ctx.target_timeout_ms = cfg.target_timeout_ms;
 
     printf("[3/4] 启动流水线: 采集线程 + 推理线程 + 显示线程\n");
     printf("[4/4] 输出=%s，日志=%s\n", write_video ? opt.output.c_str() : "(不录制)",

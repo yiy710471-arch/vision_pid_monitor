@@ -69,6 +69,16 @@ void tracker_init(Tracker* t, int frame_width, int frame_height);
 void tracker_reset(Tracker* t);
 
 /*
+ * 用外部配置覆盖默认的 PID 增益、输出限幅、置信度双门限与状态机时序。
+ * 通常紧跟 tracker_init 调用；会顺带清零积分项与微分历史，
+ * 因此不适合在有运行状态时中途调用。
+ */
+void tracker_configure(Tracker* t, double kp, double ki, double kd,
+                       double out_min, double out_max,
+                       double enter_conf, double exit_conf,
+                       int lost_confirm_frames, int stop_confirm_frames);
+
+/*
  * 每帧调用一次。
  *   has_target : 本帧是否检出目标（1/0）
  *   error_px   : 目标中心相对画面中心线的水平偏差（像素，右正左负）
